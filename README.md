@@ -154,6 +154,7 @@ before `run.conf`, so they go in front of the command:
 | `VICTORY_KEEP_GPU_WRITTEN=1` | Preserve individual GPU-written mips through deferred title uploads. Enabled by `VICTORY_PLACED_COPIED=1` unless explicitly set to `0` |
 | `MUTE=1` | No sound |
 | `KEEP_FREE=<MiB>` | RAM kept free for the system (default 8192) |
+| `LSFGVK_PROFILE=<profile>` | [lsfg-vk](https://lsfg-vk.dev) 2.x frame generation with that profile of its `conf.toml` (`LSFG_PROCESS=<entry>` for lsfg-vk 1.0). Off by default |
 
 ### In the game
 
