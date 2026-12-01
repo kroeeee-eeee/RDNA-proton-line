@@ -47,6 +47,11 @@ fn most() -> usize {
             .map_or(MOST, |mb| ((mb.clamp(1, 1024) << 20) / K64 as u64) as usize)
     })
 }
+/// Pages that go down in a wave for a touch of the title's or a read of ours
+/// ([`read_through`]): a wave holds `lazy::moving` while its pages move (36
+/// to 150 us each in run play-1201), and the title's first touches of its
+/// pages wait for it.
+const DOWN_MOST: usize = 512;
 const RETIRES: usize = 48;
 const VIEWS: usize = 4;
 const MOST_POOLS: usize = 255;
@@ -346,20 +351,35 @@ pub(super) fn touched(at: usize) {
     strike(&paged, index);
 }
 
+/// Our own reads of title memory (texture refreshes, copies of buffers, by
+/// title address): each page of the card's that they read goes down at the
+/// next wave, and stays down a while ([`strike`]), as a page the title
+/// touched does. The processor reads the card's memory at about 100 MB/s at
+/// best, the PC's at over 10 GB/s (`crate::safecopy::calibrate`): run
+/// play-1201 read 13.4 GB of title memory on the card in eight minutes, and
+/// its frames whose texture refreshes read 50-140 MB took one to three
+/// seconds.
+/// Pools the title maps write-combined too: the title does not read them,
+/// we do.
 pub(crate) fn read_through(at: usize, len: usize) {
-    if len < READ || !ACTIVE.load(Ordering::Relaxed) {
+    if len < READ || !ACTIVE.load(Ordering::Relaxed) || at >= SPACE.1 {
         return;
     }
-    let Some((id, index)) = forward(at >> 16) else {
-        return;
-    };
-    let Some(paged) = pool(id).filter(|p| index < p.pages()) else {
-        return;
-    };
-    if !paged.combined.load(Ordering::Relaxed)
-        && paged.flags[index].load(Ordering::Relaxed) & (ON_CARD | TOUCHED) == ON_CARD
-    {
-        paged.flags[index].fetch_or(TOUCHED, Ordering::AcqRel);
+    let end = at.saturating_add(len).min(SPACE.1);
+    let mut held: Option<(usize, Arc<Paged>)> = None;
+    for page in at >> 16..end.div_ceil(K64) {
+        let Some((id, index)) = forward(page) else {
+            continue;
+        };
+        if held.as_ref().is_none_or(|(of, _)| *of != id) {
+            held = pool(id).map(|paged| (id, paged));
+        }
+        let Some((_, paged)) = held.as_ref().filter(|(_, p)| index < p.pages()) else {
+            continue;
+        };
+        if paged.flags[index].load(Ordering::Relaxed) & (ON_CARD | TOUCHED) == ON_CARD {
+            paged.flags[index].fetch_or(TOUCHED, Ordering::AcqRel);
+        }
     }
 }
 
@@ -515,7 +535,8 @@ fn tick(ticks: u64) {
                     index,
                     weight: age,
                 };
-                if !combined && (flags & TOUCHED != 0 || touched_by_processor(paged, index)) {
+                // (In a write-combined pool only our reads say TOUCHED.)
+                if flags & TOUCHED != 0 || (!combined && touched_by_processor(paged, index)) {
                     reached.push(m);
                 } else if age >= COLD && age != u8::MAX || age == u8::MAX && settled {
                     cold.push(m);
@@ -572,6 +593,14 @@ fn tick(ticks: u64) {
                     }
                     continue;
                 }
+            } else {
+                // A page of a write-combined pool our reads brought down
+                // waits out its strikes before it goes up again.
+                let quiet = paged.quiet[index].load(Ordering::Relaxed);
+                if quiet != 0 {
+                    paged.quiet[index].store(quiet - 1, Ordering::Relaxed);
+                    continue;
+                }
             }
             up.push(Move {
                 id: *id,
@@ -593,11 +622,9 @@ fn tick(ticks: u64) {
         pages as u64
     };
     let mut freed = 0;
-    let struck: Vec<(usize, usize)> = reached.iter().map(|m| (m.id, m.index)).collect();
     if !reached.is_empty() {
-        let most = reached.len();
         let mut all = usize::MAX;
-        freed += planned(reached, most, false, DOWN_TOUCHED, &mut all) * K64 as u64;
+        freed += planned(reached, DOWN_MOST, false, DOWN_TOUCHED, &mut all) * K64 as u64;
     }
     if pressed && moves() {
         let need = LOW.saturating_sub(free).max(live.saturating_sub(room));
@@ -623,6 +650,14 @@ fn tick(ticks: u64) {
             planned(seen, left, true, UP_SEEN, &mut budget);
         }
     }
+    // Those going down for a touch or a read of ours are struck once moved;
+    // those past `DOWN_MOST` stay touched for the next wave.
+    let struck: Vec<(usize, usize)> = plan
+        .iter()
+        .filter(|&&(_, _, what)| what == DOWN_TOUCHED)
+        .flat_map(|(runs, ..)| runs.iter())
+        .flat_map(|&(id, first, n)| (first..first + n).map(move |index| (id, index)))
+        .collect();
     for (runs, card, _) in &plan {
         for &(id, first, n) in runs {
             let Some(paged) = by_id(id) else {
