@@ -49,6 +49,10 @@ if [ "${FFX_FG:-0}" = 1 ]; then
     echo "FFX_FG=1: no amd_fidelityfx_framegeneration_dx12.dll in $ffx"; exit 1
   fi
 fi
+# Quiet: Wine, vkd3d-proton and DXVK log lines are off unless VERBOSE=1.
+if [ "${VERBOSE:-0}" != 1 ]; then
+  export WINEDEBUG=-all VKD3D_DEBUG=none VKD3D_SHADER_DEBUG=none DXVK_LOG_LEVEL=none
+fi
 export RADV_PERFTEST="${RADV_PERFTEST:+$RADV_PERFTEST,}nosam"
 # The keyboard and mouse below take the one pad the title knows, focused on the game window.
 export VICTORY_ONE_PAD=0 VICTORY_PAD_FOCUS=1
