@@ -329,14 +329,19 @@ pub fn run(
     // The output size and render scale (VICTORY_OUTPUT, VICTORY_RENDER_SCALE,
     // VICTORY_UPSCALER; each off without it).
     #[cfg(windows)]
-    if execute && fsr.is_none() {
+    if execute {
         let size = image.info().size_of_image as usize;
         // Any output size (VICTORY_NATIVE_1440P, VICTORY_OUTPUT_SIZE,
         // VICTORY_ASPECT, VICTORY_HUD_LINES; Series X; off without them).
         // SAFETY: the image stays mapped and nothing of it has run yet.
-        let native = unsafe { crate::native_size::apply_asked(image.base(), size, matches!(console, Console::SeriesX)) };
-        // SAFETY: as above.
-        unsafe { victory_loader::resolution::apply_asked(image.base(), size, native) };
+        if fsr.is_none() {
+            let native = unsafe { crate::native_size::apply_asked(image.base(), size, matches!(console, Console::SeriesX)) };
+            // SAFETY: as above.
+            unsafe { victory_loader::resolution::apply_asked(image.base(), size, native) };
+        } else {
+            // SAFETY: as above.
+            unsafe { victory_loader::resolution::apply_ui_plane(image.base(), size, (3840, 2160)) };
+        }
     }
     if !execute {
         println!("not executing (pass --execute to start the title)");
