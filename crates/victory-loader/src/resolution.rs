@@ -76,7 +76,9 @@ pub(crate) fn asked_output() -> Option<(u32, u32)> {
     size
 }
 
-pub(crate) fn parse_output(spec: &str) -> Option<(u32, u32)> {
+/// `<w>x<h>` if it is one of the title's modes (1280x720, 1664x936,
+/// 1920x1080, 2560x1440, 3840x2160).
+pub fn parse_output(spec: &str) -> Option<(u32, u32)> {
     let (w, h) = spec.trim().split_once(['x', 'X'])?;
     let size = (w.trim().parse().ok()?, h.trim().parse().ok()?);
     MODES.contains(&size).then_some(size)
@@ -199,6 +201,35 @@ pub(crate) fn pool_check_code() -> Vec<u8> {
     let mut c = POOL_CHECK.bytes[..8].to_vec();
     c[6] = 0xeb;
     c
+}
+
+fn output_patches(w: u32, h: u32) -> impl Iterator<Item = (&'static Site, Vec<u8>)> {
+    std::iter::once((&OUTPUT, output_code(w, h)))
+        .chain(((w, h) != (3840, 2160)).then(|| (&POOL_CHECK, pool_check_code())))
+}
+
+/// Applies the output patches to a prepared image before it is mapped.
+pub fn prepare_output(image: &mut crate::PreparedImage, w: u32, h: u32) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+
+    anyhow::ensure!(
+        MODES.contains(&(w, h)),
+        "Unsupported title output size {w}x{h}"
+    );
+    for (site, code) in output_patches(w, h) {
+        let start = image
+            .info
+            .rva_to_file_offset(site.at as u32)
+            .with_context(|| format!("Missing patch site for {}", site.what))?
+            as usize;
+        let bytes = image
+            .bytes
+            .get_mut(start..start + site.bytes.len())
+            .with_context(|| format!("Incomplete patch site for {}", site.what))?;
+        anyhow::ensure!(bytes == site.bytes, "Unexpected bytes for {}", site.what);
+        bytes[..code.len()].copy_from_slice(&code);
+    }
+    Ok(())
 }
 
 /// The title's own upscaler, its method +0x28f1e70: `mov dword [rcx+90h],
