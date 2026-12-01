@@ -108,9 +108,12 @@ picks Proton-CachyOS, GE-Proton or Proton Experimental if one is installed.
 Set `PROTON=/path` in `run.conf` to choose one yourself, or
 `USE_SYSTEM_WINE=1` to use the system Wine.
 
-The first `play` prepares every pipeline from your dump before the game opens.
-It takes several minutes and about 6 GiB of cache, and resumes if you
-interrupt it. Saves, caches, logs and your keys stay in `local/`.
+The first `play` prepares every pipeline from your dump before the game opens:
+several minutes and about 6 GiB of cache. If you interrupt it, run `play` again
+and it resumes. With `VICTORY_WARM=0` the game opens at once
+instead and each pipeline is made the first time it is drawn: missing
+geometry and stutter at first, less each run as the cache fills.
+Saves, caches, logs and your keys stay in `local/`.
 
 ### Launcher options
 
@@ -140,7 +143,9 @@ before `run.conf`, so they go in front of the command:
 | `VICTORY_FSR_4K=performance` | FSR 4 to 4K, after `./setup.sh fsr4` |
 | `VICTORY_FIDELITYFX_FRAMEGEN=1` | AMD frame generation (FSR 3.1) on top of `VICTORY_FSR_4K`. An interface the title presents on a plane of its own stays sharp; otherwise it is interpolated with the scene |
 | `VICTORY_SKIP_BINK=1` | Skip the title's movies that play once (logos, intro); `all` skips the looping menu backgrounds too (they stay dark). Off by default |
+| `VICTORY_WARM=0` | Open the game without preparing pipelines first; they are made at first use |
 | `VICTORY_PLACED_COPIED=1` | A GPU copy into a texture also goes into the views the title placed over it before (baked prints, tattoos, make-up). Off by default |
+| `VICTORY_KEEP_GPU_WRITTEN=1` | Preserve individual GPU-written mips through deferred title uploads. Enabled by `VICTORY_PLACED_COPIED=1` unless explicitly set to `0` |
 | `MUTE=1` | No sound |
 | `KEEP_FREE=<MiB>` | RAM kept free for the system (default 8192) |
 
