@@ -202,6 +202,16 @@ reported budget requires protecting the title's memory with `dmem.low`.
 Starting `victory.exe` without the script? Put switches in the `[env]` table
 of `victory.toml` (see `victory.example.toml`).
 
+With `VICTORY_NATIVE_GRAPHICS=1`, native 0x1c8 pipelines cache variants by
+bound target formats, depth, sample count and topology. The NGG translator
+accepts fixed, directly drawn procedural triangles with a three-vertex,
+one-primitive allocation and literal connectivity (0, 1, 2).
+
+To compare raw SRV load reuse across branches, use `VICTORY_SHADER_OPT=63`
+for the default passes and `VICTORY_SHADER_OPT=319` (63 + 256; 191 upstream, where the bit is 128) to add the experimental
+pass. The shader cache keys include this setting. Compare the same capture
+with warm pipelines and check both the resulting image and GPU frame time.
+
 ## Patches
 
 `patches/` holds what changes in Mesa, vkd3d-proton and Wine
