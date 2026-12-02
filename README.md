@@ -16,6 +16,12 @@ Proton Experimental, 2560x1440. In a street scene about 28-31 fps with the scene
 
 ### Branches and testing
 
+**The first start after an update takes a while.** Before the game opens, `play` builds every
+pipeline it knows (about 90,000; 8-9 minutes on a 5800X3D). Later starts are quick, until an update
+changes the shader translation or the driver again. Let it finish; if it is stopped, the next `play`
+picks up where it was. `VICTORY_WARM=0` skips it, but then pipelines are made when they are first
+drawn: missing geometry and stutter at first.
+
 - **`main`**: the tested state, as described here.
 - **`testing`**: changes that are not confirmed yet, for anyone who wants to try them early.
   Right now: the flicker fix switched on in the profile. Get it with
@@ -52,6 +58,14 @@ cat config/profile-20gb.conf >> run.conf
 - The memory values are for 20 GB of VRAM; on a 16 GB card start lower
   (e.g. room 60 / cap 70) and watch VRAM in the HUD.
 - For your usual key layout instead of the fork's PC controls: `./run.sh play KBM=0`.
+- The first `play` after setting up or updating builds every known pipeline before the game
+  opens (about 90,000; 8-9 minutes on a 5800X3D); later starts are quick. Let it finish: stopped,
+  the next `play` resumes it. Built pipelines count only for the same shader translation, driver
+  and card, so an update that changes the translation builds them all again. `VICTORY_WARM=0`
+  opens the game at once and makes each pipeline when it is first drawn (missing geometry and
+  stutter at first). `./run.sh warm` builds only the pipelines earlier runs drew with, which `play`
+  then skips; it does not replace the full step. `./run.sh shaders` translates the dump's shaders,
+  a step of its own before that.
 - The profile renders the scene at 0.67 of the output (33-40 fps here, barely visible);
   set `VICTORY_RENDER_SCALE=1.0` for the full-size scene. The flicker fix is an optional line in it.
 
