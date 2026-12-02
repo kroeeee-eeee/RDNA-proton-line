@@ -5,7 +5,8 @@ with two changes on top, both behind switches that are off by default, and a
 settings profile for a 20 GB card. Everything else is upstream, described below.
 
 Tested on: RX 7900 XT 20 GB, Ryzen 7 5800X3D, 32 GB RAM, Linux (Hyprland),
-Proton Experimental, 2560x1440. About 28-31 fps in a street scene.
+Proton Experimental, 2560x1440. In a street scene about 28-31 fps with the scene at full size,
+33-40 fps with the profile's render scale of 0.67.
 
 | Change | What it fixes | Measured |
 |---|---|---|
@@ -40,7 +41,8 @@ cat config/profile-20gb.conf >> run.conf
 - The memory values are for 20 GB of VRAM; on a 16 GB card start lower
   (e.g. room 60 / cap 70) and watch VRAM in the HUD.
 - For your usual key layout instead of the fork's PC controls: `./run.sh play KBM=0`.
-- Optional: the flicker fix and render scale lines at the end of the profile.
+- The profile renders the scene at 0.67 of the output (33-40 fps here, barely visible);
+  set `VICTORY_RENDER_SCALE=1.0` for the full-size scene. The flicker fix is an optional line in it.
 
 Numbers are from single runs on one PC. The original README follows.
 
