@@ -8443,7 +8443,8 @@ impl Host {
             };
             // With black bars (`VICTORY_PILLARBOX`) the back buffer is the
             // window's size, not the frame's.
-            p.panel.draw(self, copy, &back, (p.width, p.height), format);
+            // The panel reports the title's frame, not the window.
+            p.panel.draw(self, copy, &back, (p.width, p.height), (width, height), format);
             // The F1 settings menu, over the panel.
             p.menu.draw(self, copy, &back, (p.width, p.height), format);
             #[cfg(not(feature = "diagnostics"))]
