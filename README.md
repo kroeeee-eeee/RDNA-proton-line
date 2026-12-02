@@ -108,6 +108,10 @@ picks Proton-CachyOS, GE-Proton or Proton Experimental if one is installed.
 Set `PROTON=/path` in `run.conf` to choose one yourself, or
 `USE_SYSTEM_WINE=1` to use the system Wine.
 
+The Windows SDK comes under Microsoft's license: `setup.sh` (its `sdk` step)
+shows it and asks you to accept it. `XWIN_ACCEPT_LICENSE=1 ./setup.sh`
+accepts it without asking, for when you have read it already.
+
 The first `play` prepares every pipeline from your dump before the game opens:
 several minutes and about 6 GiB of cache. If you interrupt it, run `play` again
 and it resumes. With `VICTORY_WARM=0` the game opens at once
