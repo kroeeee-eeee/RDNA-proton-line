@@ -13,9 +13,34 @@ Proton Experimental, 2560x1440. About 28-31 fps in a street scene.
 | `VICTORY_THIN_ORDER=<hashes>` | Vegetation dropping to its farthest detail for one frame | On another line of this code base: 0 dropouts in 15,557 frames, about +1.5 ms a frame. Here: dropout confirmed without it, rate with it not measured yet |
 | `config/profile-20gb.conf` | VRAM filling up until the memory guard or the compositor gives up; "controller disconnected" with analog keyboards | Full 430 s runs with about 6.7 GB of VRAM free |
 
-To use the profile: `cat config/profile-20gb.conf >> run.conf`, then run as
-described under [Run](#run). The values are tuned for 20 GB; on a 16 GB card
-start lower.
+### Reproduce this setup
+
+What it was measured with:
+
+- Steam's **Proton - Experimental**, `experimental-11.0-20261112`, unpatched
+  (`env.sh` found it by itself; no GE-Proton needed here)
+- Mesa and vkd3d-proton as `setup.sh` builds them
+- Series X profile (the default), 2560x1440 output (the default), ray tracing off
+
+```sh
+git clone https://github.com/kroeeee-eeee/RDNA-proton-line
+cd RDNA-proton-line
+./setup.sh
+echo 'GAME=/path/to/your/dump' > run.conf
+cat config/profile-20gb.conf >> run.conf
+./run.sh shaders
+./run.sh play
+```
+
+- `run.sh` starts `game_scarlett_master.exe` in your dump. If your main exe has
+  another name, put a symlink by that name next to it (or a folder of symlinks
+  to the dump, and point `GAME` there).
+- The fork patches spots in the game's code, so your dump has to be the same
+  game version the fork was made for.
+- The memory values are for 20 GB of VRAM; on a 16 GB card start lower
+  (e.g. room 60 / cap 70) and watch VRAM in the HUD.
+- For your usual key layout instead of the fork's PC controls: `./run.sh play KBM=0`.
+- Optional: the flicker fix and render scale lines at the end of the profile.
 
 Numbers are from single runs on one PC. The original README follows.
 
