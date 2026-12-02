@@ -14,6 +14,17 @@ Proton Experimental, 2560x1440. In a street scene about 28-31 fps with the scene
 | `VICTORY_THIN_ORDER=<hashes>` | Vegetation dropping to its farthest detail for one frame | On another line of this code base: 0 dropouts in 15,557 frames, about +1.5 ms a frame. Here: dropout confirmed without it, rate with it not measured yet |
 | `config/profile-20gb.conf` | VRAM filling up until the memory guard or the compositor gives up; "controller disconnected" with analog keyboards | Full 430 s runs with about 6.7 GB of VRAM free |
 
+### Branches and testing
+
+- **`main`**: the tested state, as described here.
+- **`testing`**: changes that are not confirmed yet, for anyone who wants to try them early.
+  Right now: the flicker fix switched on in the profile. Get it with
+  `git clone -b testing https://github.com/kroeeee-eeee/RDNA-proton-line`
+  (or `git checkout testing` in an existing clone; run `./build.sh` again after switching).
+
+Reports help a lot, from either branch: open an issue with the **Test report** template
+(GPU, CPU, settings, fps, black surfaces, flicker, crashes).
+
 ### Reproduce this setup
 
 What it was measured with:

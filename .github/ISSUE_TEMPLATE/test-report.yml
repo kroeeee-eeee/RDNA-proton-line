@@ -1,0 +1,86 @@
+name: Test report
+description: How this fork runs on your PC (main or testing branch)
+title: "[test] <GPU> / <branch>"
+labels: ["test report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Please no game files, dumps or screenshots of copyrighted material
+        beyond what is needed to show a bug; a short description is often enough.
+  - type: dropdown
+    id: branch
+    attributes:
+      label: Branch
+      options:
+        - main
+        - testing
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: Output of `git log --oneline -1`
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and VRAM
+      placeholder: RX 7900 XT 20 GB
+    validations:
+      required: true
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU and RAM
+      placeholder: Ryzen 7 5800X3D, 32 GB
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution, desktop, Proton version
+      placeholder: Arch / Hyprland / Proton Experimental 11.0-20261112
+  - type: input
+    id: settings
+    attributes:
+      label: Settings
+      description: Profile used? Anything you changed (output size, render scale, memory values)
+      placeholder: profile-20gb.conf, 2560x1440, render scale 0.67
+  - type: input
+    id: fps
+    attributes:
+      label: FPS standing / moving
+      placeholder: 33 / 40
+    validations:
+      required: true
+  - type: dropdown
+    id: black
+    attributes:
+      label: Buildings or surfaces turning black?
+      options:
+        - "No"
+        - Rarely
+        - Often
+    validations:
+      required: true
+  - type: dropdown
+    id: flicker
+    attributes:
+      label: Vegetation flickering for a frame?
+      options:
+        - Not seen
+        - Rarely
+        - Often
+    validations:
+      required: true
+  - type: input
+    id: session
+    attributes:
+      label: How long did you play, and did it end by itself?
+      placeholder: 30 min, no crash
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Crashes (last lines of local/run/last.log), stutter, missing objects, controls
