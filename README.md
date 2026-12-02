@@ -1,4 +1,25 @@
-# RDNA2-proton-cherrypick
+# RDNA2-proton-cherrypick, with two fixes for a 20 GB RDNA 3 card
+
+This is a fork of [PRBC/RDNA2-proton-cherrypick](https://codeberg.org/PRBC/RDNA2-proton-cherrypick)
+with two changes on top, both behind switches that are off by default, and a
+settings profile for a 20 GB card. Everything else is upstream, described below.
+
+Tested on: RX 7900 XT 20 GB, Ryzen 7 5800X3D, 32 GB RAM, Linux (Hyprland),
+Proton Experimental, 2560x1440. About 28-31 fps in a street scene.
+
+| Change | What it fixes | Measured |
+|---|---|---|
+| `VICTORY_TEXTURE_KEEP=line` | Buildings turning black after a few minutes when the texture room is set below 80 % (needed to keep VRAM free for the desktop): idle textures were never let go, so the room stayed full | Same spot, same exe: 296 → 0 "no room", VRAM 16.3 → 13.7 GB, frame time unchanged |
+| `VICTORY_THIN_ORDER=<hashes>` | Vegetation dropping to its farthest detail for one frame | On another line of this code base: 0 dropouts in 15,557 frames, about +1.5 ms a frame. Here: dropout confirmed without it, rate with it not measured yet |
+| `config/profile-20gb.conf` | VRAM filling up until the memory guard or the compositor gives up; "controller disconnected" with analog keyboards | Full 430 s runs with about 6.7 GB of VRAM free |
+
+To use the profile: `cat config/profile-20gb.conf >> run.conf`, then run as
+described under [Run](#run). The values are tuned for 20 GB; on a 16 GB card
+start lower.
+
+Numbers are from single runs on one PC. The original README follows.
+
+---
 
 [VIctory-xmem](https://github.com/lobomfz/VIctory-xmem) made to run on an
 RDNA 2 card (RX 6000) under Proton, with fixes and features gathered from the
@@ -138,6 +159,7 @@ before `run.conf`, so they go in front of the command:
 | `VICTORY_EARLY_DEPTH=0` | The early depth test only for the cell-window prepass, as before |
 | `VICTORY_MESH_ONE_DIM=0`, `VICTORY_WAIT_MASK=0`, `VICTORY_THIN_URGENT=0` | Turn off the indirect mesh, masked wait and list-order fixes |
 | `VICTORY_THIN_ORDER=55679a0547649d0b,89d08e561897d4e5,f8f50ab85e7b10bb` | Off by default. The tree programs' dispatches are translated in the order the title made them among all lists: no vegetation at its farthest level of detail for one frame; about 1.5 ms a frame on the line it comes from |
+| `VICTORY_TEXTURE_KEEP=line` | Off by default. Idle texture copies are let go by the room line instead of fixed 80/86/92 %: needed when `VICTORY_TEXTURE_ROOM_PERCENT` is below 80, else the room stays full and buildings turn black |
 | `VICTORY_FG_FENCE_WAIT=1` | Frame generation's threads wait on fences instead of spinning |
 | `VICTORY_UI_PLANE=0` | At 1080p, the HUD drawn for 1080 lines (twice as large) instead of on its 4K plane |
 | `KBM=0` | The stand-in pad instead of native keyboard and mouse |
