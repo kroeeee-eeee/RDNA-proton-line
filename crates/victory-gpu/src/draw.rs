@@ -168,6 +168,21 @@ fn unshown_tables() -> bool {
     *ON.get_or_init(|| std::env::var_os("VICTORY_RECORDS_UNSHOWN_TABLES").is_none_or(|v| v != "0"))
 }
 
+/// Whether a due slot that holds a view of no texture by now (a buffer's,
+/// a constant buffer's) leaves the queue on a full card as it does with room,
+/// instead of being held back and counted as a texture without room
+/// (`VICTORY_NOROOM_NON_TEXTURES=1`; off; read once). The title writes its
+/// tables by copying records, which the texture pass looks at some frames
+/// later: by then a slot may hold another view. On our own line (street
+/// save, room at 72 %, 4 min standing) 40 % of the slots refused for room
+/// held another view and 31 % none, and 12 % of the passes stopped at their
+/// bound of 1,024 refused slots with textures still behind them. A slot with
+/// no view at all stays refused, as before.
+fn no_room_non_textures() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_NOROOM_NON_TEXTURES").is_some_and(|v| v == "1"))
+}
+
 /// Frames ahead the pass before a bake takes slots from that are due only
 /// then: those of notices (1 and 2), and the first looks
 /// again ([`RECHECK_FRAMES`]), these at the frame's first bake alone (a
@@ -3888,7 +3903,16 @@ impl State {
             // had its colour only in the launches that entered the world
             // under the line.
             let mut _pin = None;
-            if !room {
+            // (Nor, with `VICTORY_NOROOM_NON_TEXTURES=1`, a slot that holds a
+            // view of no texture by now: it leaves the queue below as it
+            // does with room; [`no_room_non_textures`].)
+            let needs_room = !room
+                && (!no_room_non_textures()
+                    || heap
+                        .handle(index)
+                        .and_then(crate::descriptor::view)
+                        .is_none_or(|view| crate::descriptor::host::is_texture_view(&view)));
+            if needs_room {
                 let mut has_its_texture = heap
                     .handle(index)
                     .is_some_and(|handle| host.texture_slot_made_from(index, handle));
