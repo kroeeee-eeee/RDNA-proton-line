@@ -326,8 +326,10 @@ pub(crate) fn is_title_window(hwnd: HWND) -> bool {
 
 /// `VICTORY_FULLSCREEN=1` makes the title's window borderless and the size
 /// of the primary screen (`VICTORY_FULLSCREEN_RES=WIDTHxHEIGHT` for another
-/// size); what it shows is scaled to it. Wine hands a borderless window that
-/// covers the screen to the window manager as full screen.
+/// size). Wine hands a borderless window that covers the screen to the window
+/// manager as full screen. The frame is drawn into it at its own proportions,
+/// with black bars on a screen of another shape if `VICTORY_PILLARBOX=1`
+/// (victory-gpu's `pillarbox`).
 fn fullscreen(hwnd: HWND) {
     if std::env::var_os("VICTORY_FULLSCREEN").is_none_or(|v| v != "1") {
         return;

@@ -7535,6 +7535,9 @@ struct Presenter {
     meter: Meter,
     /// Composes a second presented plane over the first ([`crate::compose`]).
     composer: Option<crate::compose::Composer>,
+    /// Draws the frame with black bars when the window is another shape
+    /// ([`crate::pillarbox`]).
+    scaler: Option<crate::pillarbox::Scaler>,
     panel: panel::Panel,
     /// AMD frame generation, when on: `swap_chain` is then its proxy
     /// (`crate::framegen`).
@@ -8138,7 +8141,32 @@ impl Host {
                 }
             }
         }
-        if (p.width, p.height, p.format) != (width, height, format) {
+        // With black bars the swap chain is the window's size and the frame
+        // is drawn into it; else the swap chain is the frame's size.
+        let fitted = (planes.is_none() && p.framegen.is_none() && crate::pillarbox::enabled())
+            .then(|| crate::pillarbox::formats(&desc, format))
+            .flatten()
+            .and_then(|formats| {
+                let mut rect = RECT::default();
+                // SAFETY: the window we present to; `rect` is ours.
+                unsafe { GetClientRect(p.hwnd, &mut rect) }.ok()?;
+                let client = (rect.right - rect.left, rect.bottom - rect.top);
+                let client = (u32::try_from(client.0).ok()?, u32::try_from(client.1).ok()?);
+                (client.0 > 0 && client.1 > 0 && client != (width, height))
+                    .then_some((client, formats))
+            });
+        if fitted.is_some() && p.scaler.is_none() {
+            match crate::pillarbox::Scaler::new(self) {
+                Ok(s) => p.scaler = Some(s),
+                Err(e) => {
+                    crate::pillarbox::give_up();
+                    tracing::warn!(error = %e, "black bars not drawn; the frame is copied");
+                }
+            }
+        }
+        let fitted = fitted.filter(|_| p.scaler.is_some());
+        let (back_width, back_height) = fitted.map_or((width, height), |(client, _)| client);
+        if (p.width, p.height, p.format) != (back_width, back_height, format) {
             if let Some(fg) = &mut p.framegen {
                 fg.disable(&p.swap_chain);
             }
@@ -8146,18 +8174,25 @@ impl Host {
             settle_now(WHY_SYNC);
             // SAFETY: no back buffer is held; every submission was waited for.
             let resized = unsafe {
-                p.swap_chain
-                    .ResizeBuffers(BUFFERS, width, height, format, DXGI_SWAP_CHAIN_FLAG(0))
+                p.swap_chain.ResizeBuffers(
+                    BUFFERS,
+                    back_width,
+                    back_height,
+                    format,
+                    DXGI_SWAP_CHAIN_FLAG(0),
+                )
             };
             match resized {
                 Ok(()) => {
                     if p.format != format {
                         p.composer = None;
                     }
-                    (p.width, p.height, p.format) = (width, height, format);
+                    (p.width, p.height, p.format) = (back_width, back_height, format);
                     tracing::info!(
-                        width,
-                        height,
+                        width = back_width,
+                        height = back_height,
+                        frame_width = width,
+                        frame_height = height,
                         format = format.0,
                         frame,
                         "the swap chain's buffers were made again for another size or format"
@@ -8295,6 +8330,68 @@ impl Host {
                 } else {
                     false
                 }
+            } else if let (Some((_, (view, target))), Some(scaler)) = (fitted, p.scaler.as_mut()) {
+                let mut pre = Vec::with_capacity(2);
+                if state != D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE {
+                    pre.push(transition(
+                        texture,
+                        state,
+                        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    ));
+                }
+                pre.push(transition(
+                    &back,
+                    D3D12_RESOURCE_STATE_PRESENT,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET,
+                ));
+                list.ResourceBarrier(&pre);
+                let recorded = scaler.record(
+                    self,
+                    slot.map_or(0, |i| i + 1),
+                    list,
+                    (texture, view),
+                    (width, height),
+                    (&back, target),
+                    (back_width, back_height),
+                );
+                if let Err(err) = recorded {
+                    // The list is half recorded: dropped, and the next
+                    // frame copies (the swap chain is made the frame's size).
+                    copy.close();
+                    drop(back);
+                    p.scaler = None;
+                    crate::pillarbox::give_up();
+                    tracing::warn!(%err, "could not draw the frame with black bars; copied from now on");
+                    return None;
+                }
+                static ONCE: std::sync::atomic::AtomicBool =
+                    std::sync::atomic::AtomicBool::new(false);
+                if !ONCE.swap(true, Ordering::Relaxed) {
+                    tracing::info!(
+                        frame,
+                        width,
+                        height,
+                        window_width = back_width,
+                        window_height = back_height,
+                        at = ?crate::pillarbox::fit((width, height), (back_width, back_height)),
+                        "the frame is drawn with black bars around it"
+                    );
+                }
+                let mut post = Vec::with_capacity(2);
+                if state != D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE {
+                    post.push(transition(
+                        texture,
+                        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                        state,
+                    ));
+                }
+                post.push(transition(
+                    &back,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_COPY_DEST,
+                ));
+                list.ResourceBarrier(&post);
+                true
             } else {
                 false
             };
@@ -8344,9 +8441,11 @@ impl Host {
             } else {
                 crate::popwatch::take(&self.device, list, texture)
             };
-            p.panel.draw(self, copy, &back, (width, height), format);
+            // With black bars (`VICTORY_PILLARBOX`) the back buffer is the
+            // window's size, not the frame's.
+            p.panel.draw(self, copy, &back, (p.width, p.height), format);
             // The F1 settings menu, over the panel.
-            p.menu.draw(self, copy, &back, (width, height), format);
+            p.menu.draw(self, copy, &back, (p.width, p.height), format);
             #[cfg(not(feature = "diagnostics"))]
             let _ = frame;
             if composed {
@@ -8479,6 +8578,7 @@ impl Host {
                 hwnd,
                 meter: Meter::new(),
                 composer: None,
+                scaler: None,
                 panel: panel::Panel::new(),
                 framegen,
                 menu: menu::Menu::new(),

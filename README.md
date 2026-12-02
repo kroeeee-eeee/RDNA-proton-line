@@ -127,6 +127,7 @@ before `run.conf`, so they go in front of the command:
 | `CONSOLE=series-s` | Series S profile |
 | `VICTORY_OUTPUT=2560x1440` | Output size: 1280x720, 1664x936, 1920x1080, 2560x1440 or 3840x2160. 2560x1440 by default; with FSR 4, 3840x2160 unless set |
 | `VICTORY_FULLSCREEN=1` | Borderless full screen |
+| `VICTORY_PILLARBOX=1` | With `VICTORY_FULLSCREEN=1`, black bars on a screen that is not 16:9 (ultrawide); uses a little more VRAM |
 | `VICTORY_BVH_BUILDER=0` | No ray tracing: about +0.5 to +1.8 fps |
 | `VICTORY_BVH_HARDWARE=1` | Ray tracing with the card's own node test; works on RDNA 2, about as fast as the default here |
 | `VICTORY_PAGES=0` | Title memory stays where it starts, RAM or card |
