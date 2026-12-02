@@ -137,6 +137,7 @@ before `run.conf`, so they go in front of the command:
 | `VICTORY_PAGES=0` | Title memory stays where it starts, RAM or card |
 | `VICTORY_EARLY_DEPTH=0` | The early depth test only for the cell-window prepass, as before |
 | `VICTORY_MESH_ONE_DIM=0`, `VICTORY_WAIT_MASK=0`, `VICTORY_THIN_URGENT=0` | Turn off the indirect mesh, masked wait and list-order fixes |
+| `VICTORY_THIN_ORDER=55679a0547649d0b,89d08e561897d4e5,f8f50ab85e7b10bb` | Off by default. The tree programs' dispatches are translated in the order the title made them among all lists: no vegetation at its farthest level of detail for one frame; about 1.5 ms a frame on the line it comes from |
 | `VICTORY_FG_FENCE_WAIT=1` | Frame generation's threads wait on fences instead of spinning |
 | `VICTORY_UI_PLANE=0` | At 1080p, the HUD drawn for 1080 lines (twice as large) instead of on its 4K plane |
 | `KBM=0` | The stand-in pad instead of native keyboard and mouse |
