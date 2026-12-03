@@ -223,6 +223,7 @@ before `run.conf`, so they go in front of the command:
 | `EARLY_EXTRA=1` *(env)* | Also start BigCheese's early pipeline list at creation |
 | `VICTORY_CARD_PULL=0` | The CPU reads title memory on the card itself (about 100 MB/s) instead of by the card's copies |
 | `VICTORY_VRAM_TEX_NO_FP=1` | Off by default. A texture picked by index whose memory has no write watch (title memory on the card) is not looked at again every frame once a look finds it unchanged: it goes on to the later looks (12, 40, 120, 400 frames), so its 48 KiB fingerprint is no longer read from the card each frame. From zocram4cc/victory-linux-perf 76f17095b |
+| `VICTORY_SWEEP_NO_SETTLE=1` | Off by default. With the present sent ahead, the sweep of idle host objects (every 1.5 s) runs with flights in the air instead of first waiting until the card has run everything sent (which runs the card empty, a long frame each time). From zocram4cc/victory-linux-perf 116d1f8a6 |
 | `VICTORY_FSR_4K=performance` | FSR 4 (quality, balanced or performance) to `VICTORY_OUTPUT`, 4K unless set, after `./setup.sh fsr4` |
 | `VICTORY_FIDELITYFX_FRAMEGEN=1` | AMD frame generation (FSR 3.1) on top of `VICTORY_FSR_4K`. An interface the title presents on a plane of its own stays sharp; otherwise it is interpolated with the scene |
 | `VICTORY_LOD_SCALE=0.35` | How far detailed models reach: 1.0 (the title's) is 1,000 m, 0.1 is 145 m. 0.05 to 1.0; fewer draws, more pop-in |

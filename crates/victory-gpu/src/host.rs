@@ -339,6 +339,27 @@ pub(crate) fn references(object: &impl Interface) -> u32 {
     }
 }
 
+/// Whether the sweep made behind flights in the air runs without settling
+/// them first (`VICTORY_SWEEP_NO_SETTLE=1`; off: settles, as before). The
+/// settle ran the card empty every 1.5 s, a long frame each time. What the
+/// sweep lets go of does not need it: host copies of windows, host copies
+/// of textures, replaced copies and pool blocks are retired ([`retire`]:
+/// freed once every submission begun or queued has finished); a staging
+/// buffer goes only when no list holds it, and a list holds the staging it
+/// recorded until it is reset, which a list sent ahead is only once it has
+/// landed (`land`, after the settle that saw it run); the library trim only
+/// lets pages of a mapped file go. Cherry-picked from
+/// zocram4cc/victory-linux-perf 116d1f8a6 (there `VICTORY_SWEEP_SETTLE=1`
+/// brings the settle back; here the new behaviour is the switch).
+fn sweep_no_settle() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| sweep_no_settle_from(std::env::var_os("VICTORY_SWEEP_NO_SETTLE")))
+}
+
+fn sweep_no_settle_from(value: Option<std::ffi::OsString>) -> bool {
+    value.is_some_and(|v| v == "1")
+}
+
 /// Once a second, before a submission starts: lets go of what nothing
 /// names any more (copies of windows of title memory, staging buffers,
 /// host copies of textures the title fills).
@@ -1120,6 +1141,15 @@ pub(crate) fn warp_adapter() -> windows::core::Result<IDXGIAdapter> {
 
 #[cfg(test)]
 mod tests {
+    /// `VICTORY_SWEEP_NO_SETTLE` is on only for "1".
+    #[test]
+    fn the_sweep_switch_is_on_only_for_one() {
+        use std::ffi::OsString;
+        assert!(!super::sweep_no_settle_from(None));
+        assert!(!super::sweep_no_settle_from(Some(OsString::from("0"))));
+        assert!(super::sweep_no_settle_from(Some(OsString::from("1"))));
+    }
+
     /// The console's PRESENT bit is the host's PRESENT (0); its other bits
     /// are the host's, and its compression hints are dropped.
     #[test]
@@ -4316,8 +4346,12 @@ impl Host {
             SWEPT.store(now_ms(), Ordering::Relaxed);
         } else if now_ms() > SWEPT.load(Ordering::Relaxed) + 1500 {
             // With the present sent ahead nothing else brings a moment
-            // with nothing in the air: one is made for the sweep.
-            self.settle(WHY_SYNC);
+            // with nothing in the air: one is made for the sweep, unless
+            // `VICTORY_SWEEP_NO_SETTLE=1` lets it run with flights in the
+            // air ([`sweep_no_settle`]).
+            if !sweep_no_settle() {
+                self.settle(WHY_SYNC);
+            }
             sweep();
             SWEPT.store(now_ms(), Ordering::Relaxed);
         }
