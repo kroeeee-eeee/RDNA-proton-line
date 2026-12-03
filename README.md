@@ -269,7 +269,7 @@ They are all off unless noted. Put them in `run.conf` or after the mode.
 | `VICTORY_FRAMETIME_DUMP=<file>` | CSV row per frame-rate summary |
 | `VICTORY_DEBUG_HUD=1` | Desktop HUD with the frame figures |
 | `VICTORY_DSTORAGE_CACHE_MB=<MB>` | Keep decoded DirectStorage results |
-| `VICTORY_DSTORAGE_LIBDEFLATE=1` | Off by default. DirectStorage zlib streams are inflated by libdeflate (C, MIT; Rust bindings libdeflater, Apache-2.0; pinned 1.26.1) in one call instead of by zlib-rs. Same bytes (11,332 of 11,332 real streams); one thread inflates 882 instead of 688 MB/s. 30-s flights (route v3, two series: 6 runs against 9, 5 against 5): frame 24.8 instead of 28.1-28.3 ms (-12 %), 1% low 11.1-11.4 instead of 9.9-10.1 fps, 0.1% low 8.5-8.6 instead of 7.7-8.0 fps |
+| `VICTORY_DSTORAGE_LIBDEFLATE=1` | Off by default. DirectStorage zlib streams are inflated by libdeflate (C, MIT; Rust bindings libdeflater, Apache-2.0; pinned 1.26.1) in one call instead of by zlib-rs. Same bytes (11,332 of 11,332 real streams); one thread inflates 882 instead of 688 MB/s. Fixed 30-s flight 30 m over the city, two series (6 runs against 9, 5 against 5): frame 24.8 instead of 28.1-28.3 ms (-12 %), 1% low 11.1-11.4 instead of 9.9-10.1 fps, 0.1% low 8.5-8.6 instead of 7.7-8.0 fps |
 | `VICTORY_WIDE_COPY=1`, `VICTORY_WIDE_WORKERS=<n>`, `VICTORY_WIDE_CHUNK=<n>` | How large copies and refreshes spread over threads |
 | `VICTORY_SEND_SPARE_MB=<n>` | Spare send-buffer room |
 | `VICTORY_SHRINK_KEPT=1` | Give back room only a burst needed |
