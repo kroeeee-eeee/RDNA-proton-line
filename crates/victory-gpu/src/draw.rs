@@ -161,6 +161,23 @@ thread_local! {
 /// when its bytes are.
 const EARLY_BUDGETS: (u64, u64) = (12, 1500);
 
+/// Whether a texture picked by index without a write watch that answered
+/// goes on to the later looks (12, 40, 120, 400 frames) when a look finds it
+/// the same (`VICTORY_VRAM_TEX_NO_FP=1`; off: looked at again next frame, as
+/// before). Title memory on the card has no watch (the watch is kept as 0),
+/// so each of those looks read the texture's 48 KiB fingerprint from the
+/// card's memory, every frame for the rest of the run. Cherry-picked from
+/// zocram4cc/victory-linux-perf 76f17095b (ported there from
+/// lobomfz/VIctory-xmem 114a94709), here behind a switch.
+fn vram_tex_no_fp() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| vram_tex_no_fp_from(std::env::var_os("VICTORY_VRAM_TEX_NO_FP")))
+}
+
+fn vram_tex_no_fp_from(value: Option<std::ffi::OsString>) -> bool {
+    value.is_some_and(|v| v == "1")
+}
+
 /// Whether records copies aside the descriptor tables the card's mirror does
 /// not show (`VICTORY_RECORDS_UNSHOWN_TABLES=0`: read in place, as before).
 fn unshown_tables() -> bool {
@@ -3780,6 +3797,20 @@ impl State {
                 };
                 if same {
                     HEAP_TEXTURES_RECHECKED[0].fetch_add(1, Ordering::Relaxed);
+                    // Looked at again next frame only where the write watch
+                    // answered (0: it did not; no watch covers title memory
+                    // on the card): there the next look asks the watch and
+                    // reads nothing. Without one every look reads the 48
+                    // KiB again, and a texture that changed once was read
+                    // every frame for the rest of the run, from the card's
+                    // memory at 20-45 MB/s (3,000 reads and 4 s of waiting
+                    // per 30 s in a still scene). Such a texture goes on to
+                    // the later looks instead (`VICTORY_VRAM_TEX_NO_FP=1`).
+                    let watch = if vram_tex_no_fp() {
+                        watch.filter(|&since| since != 0)
+                    } else {
+                        watch
+                    };
                     match (watch, RECHECK_FRAMES.get(usize::from(looks) + 1)) {
                         (None, _) if blank => {
                             let wait = BLANK_RECHECK_FRAMES << looks.min(3);
@@ -6391,6 +6422,16 @@ mod tests {
         assert_eq!(staging_budget_per_frame(Some(20 * GIB)), 384 * MIB);
         assert_eq!(staging_budget_per_frame(Some(24 * GIB)), 384 * MIB);
         assert_eq!(staging_budget_per_frame(Some(32 * GIB)), 384 * MIB);
+    }
+
+    /// `VICTORY_VRAM_TEX_NO_FP` is on only for "1".
+    #[test]
+    fn the_vram_texture_switch_is_on_only_for_one() {
+        use std::ffi::OsString;
+        assert!(!super::vram_tex_no_fp_from(None));
+        assert!(!super::vram_tex_no_fp_from(Some(OsString::from("0"))));
+        assert!(!super::vram_tex_no_fp_from(Some(OsString::from(""))));
+        assert!(super::vram_tex_no_fp_from(Some(OsString::from("1"))));
     }
 }
 
