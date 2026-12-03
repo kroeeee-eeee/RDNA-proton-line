@@ -1,4 +1,5 @@
-//! First uploads of textures picked by index on a copy queue of their own:
+//! First uploads of textures picked by index on a copy queue of their own
+//! (`VICTORY_UPLOAD_AHEAD`, on; [`on`]):
 //! read, detiled and copied by threads of ours as
 //! soon as the texture pass has made them, and the slots that wait for them
 //! shown when the copy has run. Recorded into the pass's list, as every other
@@ -35,6 +36,24 @@ pub(crate) const LISTED: u8 = 3;
 const MOST: u64 = 96 << 20;
 /// Bytes and textures of one submission at most.
 const BATCH: (u64, usize) = (16 << 20, 64);
+
+/// Whether it is on (`VICTORY_UPLOAD_AHEAD=0`: off, every first upload goes
+/// into the lists, as uploads did before this queue; on by default, as it
+/// was here since lobomfz/VIctory-xmem 2773fdfa6 took the switch away). With
+/// it on, a list that records an upload of a texture waits for the copy
+/// queue's first upload of it, and that copy can land a card frame late
+/// (zocram4cc/victory-linux-perf 6e3f997ec measured fewer long frames off,
+/// at 2.5 ms a frame more preparing). The switch as lobomfz/VIctory-xmem
+/// ca97da241 had it (also in zocram4cc/victory-linux-perf), here with the
+/// old behaviour as the default.
+pub(crate) fn on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| on_from(std::env::var_os("VICTORY_UPLOAD_AHEAD")))
+}
+
+fn on_from(value: Option<std::ffi::OsString>) -> bool {
+    value.is_none_or(|v| v != "0")
+}
 
 /// An upload on its way.
 pub(crate) struct Job {
@@ -79,7 +98,7 @@ static STATS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 /// Takes the first upload of `resource`'s levels from `first` on, `there` of
 /// whose bytes are mapped (`u64::MAX`: not known). `None`: the list's.
 pub(crate) fn take(resource: This, first: u32, there: u64) -> Option<Taken> {
-    claim(resource, first, there)
+    if on() { claim(resource, first, there) } else { None }
 }
 
 fn claim(resource: This, first: u32, there: u64) -> Option<Taken> {
@@ -390,6 +409,15 @@ pub(crate) fn fresh() -> AtomicU8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `VICTORY_UPLOAD_AHEAD` is on unless it is "0".
+    #[test]
+    fn the_upload_ahead_switch_is_off_only_for_zero() {
+        use std::ffi::OsString;
+        assert!(on_from(None));
+        assert!(on_from(Some(OsString::from("1"))));
+        assert!(!on_from(Some(OsString::from("0"))));
+    }
 
     /// The texels of a placed texture arrive by the copy queue, all levels of
     /// them, and what waits for them is called then; a second asking finds the
