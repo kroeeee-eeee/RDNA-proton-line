@@ -24,7 +24,12 @@ drawn: missing geometry and stutter at first.
 
 - **`main`**: the tested state, as described here.
 - **`testing`**: changes that are not confirmed yet, for anyone who wants to try them early.
-  Right now: the flicker fix switched on in the profile. Get it with
+  Right now: the flicker fix switched on in the profile.
+  Also on testing, off by default, to try while driving (they target the long frames there;
+  not measured on this fork yet, reports welcome):
+  `VICTORY_VRAM_TEX_NO_FP=1` (a texture in VRAM is not re-read from the card every frame),
+  `VICTORY_SWEEP_NO_SETTLE=1` (the idle sweep does not run the GPU empty every 1.5 s),
+  `VICTORY_UPLOAD_AHEAD=0` (texture uploads ahead off). Ported from zocram4cc/victory-linux-perf. Get it with
   `git clone -b testing https://github.com/kroeeee-eeee/RDNA-proton-line`
   (or `git checkout testing` in an existing clone; run `./build.sh` again after switching).
 
