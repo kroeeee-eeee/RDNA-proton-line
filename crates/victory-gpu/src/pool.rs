@@ -415,11 +415,39 @@ impl<B: Clone> Pool<B> {
     }
 
     fn give(&mut self, piece: Piece, now: u64) {
+        self.give_after(piece, now, REST);
+    }
+
+    /// [`Pool::give`] with a rest of `rest` ms (one rest for all of a pool's
+    /// pieces, so `resting` stays in the order they may be used again).
+    fn give_after(&mut self, piece: Piece, now: u64, rest: u64) {
         if let Some(block) = self.blocks[piece.block].as_mut() {
             block.out = block.out.saturating_sub(piece.len);
         }
         self.resting_bytes += piece.len;
-        self.resting.push_back((now + REST, piece));
+        self.resting.push_back((now + rest, piece));
+    }
+
+    /// Makes free at once the resting pieces given back at least `floor` ms
+    /// ago (`rest`: the rest they were given with), oldest first, until
+    /// `wanted` bytes are free or none is left: for a pool over its most. A
+    /// resting piece was given back by its last owner (for staging: when the
+    /// last `Arc<Staging>` went, which lists hold until they are reset), so
+    /// nothing waits for it.
+    fn hasten(&mut self, now: u64, rest: u64, floor: u64, wanted: u64) -> u64 {
+        let mut freed = 0;
+        while freed < wanted
+            && let Some(&(ready, piece)) = self.resting.front()
+            && ready.saturating_sub(rest) + floor <= now
+        {
+            self.resting.pop_front();
+            self.resting_bytes = self.resting_bytes.saturating_sub(piece.len);
+            if let Some(block) = self.blocks[piece.block].as_mut() {
+                block.free.give(piece.start, piece.len);
+            }
+            freed += piece.len;
+        }
+        freed
     }
 
     /// Makes the pieces that rested long enough free, and returns empty
@@ -594,12 +622,44 @@ pub(crate) struct StagingPiece(Piece);
 impl Drop for StagingPiece {
     fn drop(&mut self) {
         STAGED.fetch_sub(self.0.len, Ordering::Relaxed);
-        lock(&STAGING).give(self.0, now());
+        lock(&STAGING).give_after(self.0, now(), staging_rest());
     }
 }
 
 /// `bytes` of upload memory, all zeros: the buffer it lies in, where in
 /// that buffer, and its mapping. `None`: not pooled.
+/// How long a staging piece given back rests before it is used again
+/// (`VICTORY_STAGING_REST_MS`, ms; [`REST`] by default). A staging piece comes
+/// back only when the last `Arc<Staging>` goes, which the lists that name it
+/// hold until they are reset (their submissions have run), so the rest is a
+/// margin of its own; with uploads of several hundred MB/s while streaming,
+/// 5 s of rest kept 2.5-3.3 GB of staging blocks (GTT) of which 70-370 MB were
+/// in use (flights of 3 Dec, N-gtt-flug.md).
+fn staging_rest() -> u64 {
+    static MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *MS.get_or_init(|| staging_rest_from(std::env::var("VICTORY_STAGING_REST_MS").ok().as_deref()))
+}
+
+fn staging_rest_from(text: Option<&str>) -> u64 {
+    text.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(REST)
+}
+
+/// The most bytes of staging blocks (`VICTORY_STAGING_MOST_MB`; unset: no
+/// most): over it, resting pieces given back at least [`HASTE_FLOOR`] ms ago
+/// are made free before a new block is made. It bounds what the rest keeps; a
+/// burst whose pieces are all in use still gets new blocks.
+fn staging_most() -> Option<u64> {
+    static MOST: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *MOST.get_or_init(|| staging_most_from(std::env::var("VICTORY_STAGING_MOST_MB").ok().as_deref()))
+}
+
+fn staging_most_from(text: Option<&str>) -> Option<u64> {
+    text.and_then(|v| v.trim().parse::<u64>().ok()).filter(|&mb| mb > 0).map(|mb| mb << 20)
+}
+
+/// The least rest of a piece made free early under [`staging_most`] (ms).
+const HASTE_FLOOR: u64 = 250;
+
 pub(crate) fn staging(
     host: &crate::host::Host,
     bytes: u64,
@@ -607,11 +667,19 @@ pub(crate) fn staging(
     // Copies from a buffer begin at multiples of 512.
     let bytes = bytes.next_multiple_of(512);
     let mut dropped = Vec::new();
-    let taken = lock(&STAGING).take_piece(bytes, 512, now(), Ripe::ALL, true, &mut dropped, || {
+    let mut pool = lock(&STAGING);
+    if let Some(most) = staging_most()
+        && pool.blocks() as u64 * BLOCK >= most
+    {
+        let rest = staging_rest();
+        pool.hasten(now(), rest, HASTE_FLOOR.min(rest), bytes);
+    }
+    let taken = pool.take_piece(bytes, 512, now(), Ripe::ALL, true, &mut dropped, || {
         let (buffer, data) = host.texture_staging(BLOCK)?;
         crate::host::name(&buffer, || "staging of textures (a block)".into());
         Some(Upload(buffer, data))
     });
+    drop(pool);
     for old in dropped {
         crate::host::retire(old);
     }
@@ -1066,6 +1134,39 @@ pub(crate) unsafe fn texture_with_growth(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_staging_switches_read_as_documented() {
+        assert_eq!(staging_rest_from(None), REST);
+        assert_eq!(staging_rest_from(Some("500")), 500);
+        assert_eq!(staging_rest_from(Some("x")), REST);
+        assert_eq!(staging_most_from(None), None);
+        assert_eq!(staging_most_from(Some("0")), None);
+        assert_eq!(staging_most_from(Some("1024")), Some(1024 << 20));
+    }
+
+    /// Over its most, the pool makes free early only pieces that were given
+    /// back (resting) and rested the floor; a piece still out stays out.
+    #[test]
+    fn only_resting_pieces_are_made_free_early() {
+        let mut pool: Pool<u32> = Pool::new(2);
+        let half = BLOCK / 2;
+        let (a, _, _) = pool.take(half, 512, 0, || Some(1)).unwrap();
+        let (b, _, _) = pool.take(half, 512, 0, || Some(1)).unwrap();
+        assert_eq!(pool.blocks(), 1);
+        // `a` comes back at 100 with a rest of 5000; `b` stays out.
+        pool.give_after(a, 100, REST);
+        // Before the floor: nothing.
+        assert_eq!(pool.hasten(300, REST, 250, half), 0);
+        // After it: `a` alone.
+        assert_eq!(pool.hasten(350, REST, 250, BLOCK), half);
+        assert!(pool.resting.is_empty());
+        // `a`'s room is used again instead of a new block; `b` is untouched.
+        let (c, _, _) = pool.take(half, 512, 360, || Some(2)).unwrap();
+        assert_eq!(pool.blocks(), 1);
+        assert_eq!((c.block, c.start), (a.block, a.start));
+        assert_ne!(c.start, b.start);
+    }
 
     #[test]
     fn a_failed_block_is_not_retried_for_each_small_upload() {
